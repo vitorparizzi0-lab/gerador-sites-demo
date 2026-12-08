@@ -10,6 +10,11 @@ import {
 /** Erro com mensagem segura para mostrar no painel. */
 export class ImportError extends Error {}
 
+/** Verdadeiro quando a chave da Anthropic está configurada no servidor. */
+export function aiConfigured() {
+  return Boolean(process.env["ANTHROPIC_API_KEY"]);
+}
+
 const segmentIds = Object.keys(DEMO_SEGMENTS) as DemoSegment[];
 
 const text = (description: string) => ({ type: "string", description });
@@ -120,7 +125,7 @@ Regras:
 export type DemoImportResult = { config: DemoConfig; notes: string };
 
 export async function importDemoWithAi(data: { url: string; notes: string }): Promise<DemoImportResult> {
-    if (!process.env["ANTHROPIC_API_KEY"]) {
+    if (!aiConfigured()) {
       throw new ImportError(
         "A IA ainda não está configurada: falta o segredo ANTHROPIC_API_KEY no servidor.",
       );

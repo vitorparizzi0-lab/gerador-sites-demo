@@ -59,7 +59,8 @@ export type DemoSegmentPreset = {
   theme: "light" | "dark";
   services: DemoService[];
   highlights: string[];
-  testimonials: DemoTestimonial[];
+  // Sem depoimentos pré-preenchidos: depoimentos falsos nunca entram no site.
+  // O vendedor só adiciona depoimentos reais no painel.
 };
 
 export const DEMO_SEGMENTS: Record<DemoSegment, DemoSegmentPreset> = {
@@ -99,13 +100,6 @@ export const DEMO_SEGMENTS: Record<DemoSegment, DemoSegmentPreset> = {
       },
     ],
     highlights: ["Orçamento antes do reparo", "Garantia nos serviços", "Equipe especializada"],
-    testimonials: [
-      {
-        name: "Carlos M.",
-        text: "Atendimento rápido e preço justo. Explicaram tudo antes de mexer no carro.",
-      },
-      { name: "Fernanda S.", text: "Agendei pelo site e fui atendida no horário. Recomendo!" },
-    ],
   },
   barbearia: {
     label: "Barbearia",
@@ -143,10 +137,6 @@ export const DEMO_SEGMENTS: Record<DemoSegment, DemoSegmentPreset> = {
       },
     ],
     highlights: ["Horário marcado, sem fila", "Profissionais experientes", "Ambiente climatizado"],
-    testimonials: [
-      { name: "Rafael T.", text: "Melhor barbearia da região. Marco pelo site em segundos." },
-      { name: "João P.", text: "Corte impecável e atendimento nota 10." },
-    ],
   },
   salao: {
     label: "Salão de beleza",
@@ -179,10 +169,6 @@ export const DEMO_SEGMENTS: Record<DemoSegment, DemoSegmentPreset> = {
       },
     ],
     highlights: ["Produtos profissionais", "Atendimento com hora marcada", "Equipe especializada"],
-    testimonials: [
-      { name: "Juliana R.", text: "Saí de lá me sentindo outra pessoa. Amei o resultado!" },
-      { name: "Patrícia L.", text: "Ambiente lindo e atendimento super carinhoso." },
-    ],
   },
   clinica: {
     label: "Clínica / consultório",
@@ -214,10 +200,6 @@ export const DEMO_SEGMENTS: Record<DemoSegment, DemoSegmentPreset> = {
       },
     ],
     highlights: ["Atendimento humanizado", "Pontualidade", "Ambiente acolhedor"],
-    testimonials: [
-      { name: "Marcos A.", text: "Profissionais atenciosos e atendimento pontual." },
-      { name: "Luciana F.", text: "Marcar a consulta pelo site foi muito prático." },
-    ],
   },
   estetica: {
     label: "Estética",
@@ -255,10 +237,6 @@ export const DEMO_SEGMENTS: Record<DemoSegment, DemoSegmentPreset> = {
       },
     ],
     highlights: ["Profissionais habilitadas", "Equipamentos modernos", "Ambiente relaxante"],
-    testimonials: [
-      { name: "Camila B.", text: "Minha pele nunca esteve tão bonita. Atendimento impecável." },
-      { name: "Renata V.", text: "Lugar tranquilo e equipe muito profissional." },
-    ],
   },
   petshop: {
     label: "Pet shop",
@@ -295,10 +273,6 @@ export const DEMO_SEGMENTS: Record<DemoSegment, DemoSegmentPreset> = {
       },
     ],
     highlights: ["Produtos hipoalergênicos", "Equipe treinada", "Ambiente seguro"],
-    testimonials: [
-      { name: "Ana C.", text: "Meu cachorro volta sempre feliz e cheiroso!" },
-      { name: "Bruno K.", text: "Cuidam do meu gato com muito carinho. Super indico." },
-    ],
   },
   academia: {
     label: "Academia / personal",
@@ -330,10 +304,6 @@ export const DEMO_SEGMENTS: Record<DemoSegment, DemoSegmentPreset> = {
       },
     ],
     highlights: ["Equipamentos modernos", "Professores qualificados", "Horários flexíveis"],
-    testimonials: [
-      { name: "Diego S.", text: "Em 3 meses já vi muita diferença. Professores excelentes." },
-      { name: "Larissa M.", text: "A aula experimental me convenceu na hora!" },
-    ],
   },
 };
 
@@ -369,19 +339,14 @@ export function demoConfigFromSegment(
     lunchEnd: "13:00",
     slotMinutes: 30,
     highlights: [...preset.highlights],
-    testimonials: preset.testimonials.map((item) => ({ ...item })),
+    testimonials: [],
     ...base,
   };
 }
 
-export const DEFAULT_DEMO_CONFIG: DemoConfig = demoConfigFromSegment("barbearia", {
-  businessName: "Barbearia Exemplo",
-  city: "Curitiba - PR",
-  address: "Rua das Flores, 123 — Centro, Curitiba - PR",
-  phone: "(41) 99999-9999",
-  whatsapp: "(41) 99999-9999",
-  instagram: "barbeariaexemplo",
-});
+// Configuração inicial vazia: nenhum dado falso (nome, telefone, endereço ou
+// depoimento de exemplo) aparece no painel nem no site gerado.
+export const DEFAULT_DEMO_CONFIG: DemoConfig = demoConfigFromSegment("barbearia");
 
 // ---------- Codificação do link ----------
 
@@ -403,8 +368,46 @@ function fromBase64Url(value: string) {
   return new TextDecoder().decode(bytes);
 }
 
+/**
+ * Codifica a configuração num link compacto: campos iguais ao padrão do
+ * segmento são omitidos (o `sanitizeDemoConfig` os repõe na leitura) e só
+ * vai para a URL o que o vendedor realmente preencheu ou mudou. Isso deixa
+ * o link longo bem menor quando o banco de links curtos não está configurado.
+ * Depoimentos e destaques vão sempre (mesmo vazios), para nunca repor
+ * depoimentos de exemplo na leitura.
+ */
 export function encodeDemoConfig(config: DemoConfig) {
-  return toBase64Url(JSON.stringify(config));
+  const defaults = demoConfigFromSegment(config.segment);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const sparse: Record<string, unknown> = { v: 1, segment: config.segment };
+  const put = (key: keyof DemoConfig, value: unknown, fallback?: unknown) => {
+    if (fallback !== undefined && same(value, fallback)) return;
+    sparse[key as string] = value;
+  };
+  put("businessName", config.businessName, "");
+  put("tagline", config.tagline, defaults.tagline);
+  put("description", config.description, defaults.description);
+  put("city", config.city, "");
+  put("address", config.address, "");
+  put("phone", config.phone, "");
+  put("whatsapp", config.whatsapp, "");
+  put("instagram", config.instagram, "");
+  put("email", config.email, "");
+  put("logoUrl", config.logoUrl, "");
+  put("heroImageUrl", config.heroImageUrl, "");
+  put("primaryColor", config.primaryColor, defaults.primaryColor);
+  put("accentColor", config.accentColor, defaults.accentColor);
+  put("theme", config.theme, defaults.theme);
+  put("services", config.services, defaults.services);
+  put("openDays", config.openDays, defaults.openDays);
+  put("openTime", config.openTime, defaults.openTime);
+  put("closeTime", config.closeTime, defaults.closeTime);
+  put("lunchStart", config.lunchStart, defaults.lunchStart);
+  put("lunchEnd", config.lunchEnd, defaults.lunchEnd);
+  put("slotMinutes", config.slotMinutes, defaults.slotMinutes);
+  sparse["highlights"] = config.highlights;
+  sparse["testimonials"] = config.testimonials;
+  return toBase64Url(JSON.stringify(sparse));
 }
 
 export function decodeDemoConfig(value: string | undefined | null): DemoConfig | null {
@@ -525,19 +528,36 @@ const fromMinutes = (value: number) =>
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
-/** Hash simples e estável para marcar alguns horários como ocupados na demo. */
+/** Hash FNV-1a: distribui melhor que o hash anterior e evita vários horários seguidos marcados como ocupados. */
 function looksBooked(seed: string) {
-  let hash = 0;
-  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return Math.abs(hash) % 100 < 28;
+  let hash = 0x811c9dc5;
+  for (const char of seed) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return Math.abs(hash) % 100 < 20;
 }
 
 export type DemoDay = { date: string; times: Array<{ time: string; available: boolean }> };
 
-/** Gera os próximos dias de atendimento com horários fictícios (alguns já "ocupados"). */
-export function buildDemoSchedule(config: DemoConfig, now = new Date(), days = 10): DemoDay[] {
+/**
+ * Gera os próximos dias de atendimento com horários fictícios (alguns já "ocupados").
+ * `serviceDuration` é a duração do serviço escolhido: um horário só aparece se
+ * o serviço couber inteiro antes do fechamento (e fora do intervalo de almoço).
+ * Sem serviço escolhido, usa o intervalo entre horários (`slotMinutes`).
+ */
+export function buildDemoSchedule(
+  config: DemoConfig,
+  now = new Date(),
+  days = 10,
+  serviceDuration?: number,
+): DemoDay[] {
   const result: DemoDay[] = [];
   if (config.openDays.length === 0) return result;
+  const duration = Math.max(
+    config.slotMinutes,
+    serviceDuration && Number.isFinite(serviceDuration) ? Math.round(serviceDuration) : 0,
+  );
   const open = toMinutes(config.openTime);
   const close = toMinutes(config.closeTime);
   const lunchStart = config.lunchStart ? toMinutes(config.lunchStart) : -1;
@@ -550,12 +570,12 @@ export function buildDemoSchedule(config: DemoConfig, now = new Date(), days = 1
       const key = dateKey(cursor);
       const isToday = guard === 0;
       const times: DemoDay["times"] = [];
-      for (let t = open; t + config.slotMinutes <= close; t += config.slotMinutes) {
+      for (let t = open; t + duration <= close; t += config.slotMinutes) {
         if (
           lunchStart >= 0 &&
           lunchEnd > lunchStart &&
           t < lunchEnd &&
-          t + config.slotMinutes > lunchStart
+          t + duration > lunchStart
         )
           continue;
         if (isToday && t <= nowMinutes + 30) continue;

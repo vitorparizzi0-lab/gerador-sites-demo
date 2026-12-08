@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server";
-import { importDemoWithAi, ImportError } from "@/lib/ai-import";
+import { aiConfigured, importDemoWithAi, ImportError } from "@/lib/ai-import";
 import { isAuthenticated } from "@/lib/auth";
 
 // A IA lê páginas e pesquisa na web; pode levar mais de um minuto.
 export const maxDuration = 120;
+
+/** O painel consulta este status para esconder/desabilitar a IA quando a chave não está configurada. Não expõe segredo nenhum. */
+export async function GET() {
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 });
+  }
+  return NextResponse.json({ configured: aiConfigured() });
+}
 
 export async function POST(request: Request) {
   if (!(await isAuthenticated())) {

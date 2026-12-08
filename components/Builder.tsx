@@ -81,6 +81,10 @@ export function Builder() {
   // Link curto (/s/...) desta demo; reenviar depois de editar atualiza o mesmo link.
   const [linkId, setLinkId] = useState<string | null>(null);
   const [linkLoading, setLinkLoading] = useState(false);
+  // null = ainda verificando no servidor; false = recurso desativado.
+  const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
+  const [shortLinksAvailable, setShortLinksAvailable] = useState<boolean | null>(null);
+  const [savedFlash, setSavedFlash] = useState(false);
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   const [copied, setCopied] = useState(false);
@@ -119,7 +123,7 @@ export function Builder() {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 2500);
+    const timer = window.setTimeout(() => setNotice(""), 5000);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
@@ -143,8 +147,9 @@ export function Builder() {
       }
       const payload = (await response.json().catch(() => null)) as { id?: string } | null;
       if (!response.ok || !payload?.id) {
-        if (response.status === 503) setNotice("Banco de links não configurado: usando link longo.");
-        else setNotice("Não foi possível gerar o link curto: usando link longo.");
+        if (response.status === 503)
+          setNotice("Link curto indisponível: o banco de links não está configurado. Link longo copiado.");
+        else setNotice("Não foi possível gerar o link curto. Link longo copiado.");
         return longUrl();
       }
       setLinkId(payload.id);
@@ -157,7 +162,7 @@ export function Builder() {
       }
       return `${origin}/s/${payload.id}`;
     } catch {
-      setNotice("Sem conexão para gerar o link curto: usando link longo.");
+      setNotice("Sem conexão para gerar o link curto. Link longo copiado.");
       return longUrl();
     } finally {
       setLinkLoading(false);
@@ -209,6 +214,19 @@ export function Builder() {
     setSaved(readSaved());
     setOrigin(window.location.origin);
     setLoaded(true);
+    // Verifica no servidor se a IA e os links curtos estão configurados,
+    // para o painel não prometer o que não pode entregar.
+    const check = async (url: string, set: (v: boolean) => void) => {
+      try {
+        const res = await fetch(url);
+        const data = (await res.json().catch(() => null)) as { configured?: boolean } | null;
+        set(res.ok && data?.configured === true);
+      } catch {
+        set(false);
+      }
+    };
+    void check("/api/importar", setAiAvailable);
+    void check("/api/links", setShortLinksAvailable);
   }, []);
 
   const [aiUrl, setAiUrl] = useState("");
@@ -255,18 +273,34 @@ export function Builder() {
   };
 
   const applySegment = (segment: DemoSegment) => {
-    setConfig((current) =>
-      demoConfigFromSegment(segment, {
-        businessName: current.businessName,
+    setConfig((current) => {
+      // Se o nome (ou Instagram) ainda menciona o tipo anterior — ex.:
+      // "Barbearia Exemplo" ao trocar para Oficina — ele não é um dado real
+      // do cliente e precisa ser trocado, não arrastado para o novo tipo.
+      const oldWord = DEMO_SEGMENTS[current.segment].label
+        .toLowerCase()
+        .split(/[^a-zà-ú]+/)[0];
+      const mentionsOldType = (value: string) =>
+        (oldWord?.length ?? 0) >= 4 && value.toLowerCase().includes(oldWord ?? "");
+      const businessName =
+        mentionsOldType(current.businessName) || /exemplo/i.test(current.businessName)
+          ? ""
+          : current.businessName;
+      const instagram = mentionsOldType(current.instagram) ? "" : current.instagram;
+      return demoConfigFromSegment(segment, {
+        businessName,
         city: current.city,
         address: current.address,
         phone: current.phone,
         whatsapp: current.whatsapp,
-        instagram: current.instagram,
+        instagram,
         email: current.email,
         logoUrl: current.logoUrl,
         heroImageUrl: current.heroImageUrl,
-      }),
+      });
+    });
+    setNotice(
+      `Tipo trocado para ${DEMO_SEGMENTS[segment].label}. Revise o nome, os serviços e as cores — os dados de contato foram mantidos.`,
     );
   };
 
@@ -282,7 +316,11 @@ export function Builder() {
     setSaved(next);
     writeSaved(next);
     setCurrentId(id);
-    setNotice("Demonstração salva neste navegador.");
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 3000);
+    setNotice(
+      `Demonstração salva neste navegador às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.`,
+    );
   };
 
   const loadDemo = (item: SavedDemo) => {
@@ -339,9 +377,14 @@ export function Builder() {
             size="sm"
             variant="secondary"
             onClick={saveDemo}
-            className="border-white/25 text-hero-foreground"
+            className={`border-white/25 text-hero-foreground ${savedFlash ? "border-primary bg-primary/20 text-white" : ""}`}
           >
-            <Save size={14} aria-hidden="true" /> Salvar
+            {savedFlash ? (
+              <Check size={14} aria-hidden="true" />
+            ) : (
+              <Save size={14} aria-hidden="true" />
+            )}
+            {savedFlash ? "Salvo!" : "Salvar"}
           </Button>
           <Button size="sm" onClick={copyLink} disabled={linkLoading}>
             {copied ? (
@@ -381,51 +424,83 @@ export function Builder() {
               </p>
             )}
 
-            <section className="mb-2 border border-primary/40 bg-primary/5 p-4">
+            {shortLinksAvailable === false && (
+              <p
+                role="status"
+                className="border-l-2 border-primary bg-primary/5 px-3 py-2 text-xs font-semibold"
+              >
+                Link curto desativado: o banco de links (Upstash Redis) não está configurado na
+                Vercel. O botão “Copiar link” vai copiar o link longo, já mais compacto.
+              </p>
+            )}
+
+            <section
+              className={`mb-2 border p-4 ${aiAvailable === false ? "border-border bg-surface opacity-90" : "border-primary/40 bg-primary/5"}`}
+            >
               <p className="flex items-center gap-2 font-display text-sm font-bold uppercase">
                 <Sparkles size={16} className="text-primary" aria-hidden="true" /> Repaginar com IA
               </p>
-              <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-                Cole o link do site antigo ou do Instagram do cliente. O Claude lê a página, busca o
-                negócio na internet e preenche tudo com um visual novo.
-              </p>
-              <div className="mt-3 grid gap-2">
-                <input
-                  value={aiUrl}
-                  onChange={(e) => setAiUrl(e.target.value)}
-                  placeholder="https://instagram.com/oficina ou site.com.br"
-                  inputMode="url"
-                  disabled={aiLoading}
-                  className="h-10 border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-                />
-                <textarea
-                  rows={2}
-                  value={aiNotes}
-                  onChange={(e) => setAiNotes(e.target.value)}
-                  placeholder="Opcional: cole a bio, horários, serviços ou o que souber do cliente"
-                  disabled={aiLoading}
-                  className="border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
-                />
-                <Button type="button" size="sm" onClick={runAiImport} disabled={aiLoading}>
-                  {aiLoading ? (
-                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Sparkles size={14} aria-hidden="true" />
-                  )}
-                  {aiLoading ? "Analisando... (até 1 min)" : "Gerar site com IA"}
-                </Button>
-                {aiError && (
-                  <p role="alert" className="text-xs font-semibold text-destructive">
-                    {aiError}
+              {aiAvailable === false ? (
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  IA indisponível no momento: a chave <code>ANTHROPIC_API_KEY</code> não está
+                  configurada no servidor. Para ativar, cadastre a chave na Vercel em
+                  Environment Variables e faça um novo deploy. Enquanto isso, preencha os dados
+                  manualmente abaixo.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+                    Cole o link do site antigo ou do Instagram do cliente. O Claude lê a página,
+                    busca o negócio na internet e preenche tudo com um visual novo.
                   </p>
-                )}
-                {aiSummary && (
-                  <p role="status" className="text-xs leading-5">
-                    <Check size={13} className="mr-1 inline text-primary" aria-hidden="true" />
-                    {aiSummary}
-                  </p>
-                )}
-              </div>
+                  <div className="mt-3 grid gap-2">
+                    <input
+                      value={aiUrl}
+                      onChange={(e) => setAiUrl(e.target.value)}
+                      placeholder="https://instagram.com/oficina ou site.com.br"
+                      inputMode="url"
+                      disabled={aiLoading || aiAvailable === null}
+                      className="h-10 border border-border bg-background px-3 text-sm outline-none focus:border-primary"
+                    />
+                    <textarea
+                      rows={2}
+                      value={aiNotes}
+                      onChange={(e) => setAiNotes(e.target.value)}
+                      placeholder="Opcional: cole a bio, horários, serviços ou o que souber do cliente"
+                      disabled={aiLoading || aiAvailable === null}
+                      className="border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={runAiImport}
+                      disabled={aiLoading || aiAvailable === null}
+                    >
+                      {aiLoading ? (
+                        <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Sparkles size={14} aria-hidden="true" />
+                      )}
+                      {aiLoading
+                        ? "Analisando... (até 1 min)"
+                        : aiAvailable === null
+                          ? "Verificando IA..."
+                          : "Gerar site com IA"}
+                    </Button>
+                    {aiError && (
+                      <p role="alert" className="text-xs font-semibold text-destructive">
+                        {aiError}
+                      </p>
+                    )}
+                    {aiSummary && (
+                      <p role="status" className="text-xs leading-5">
+                        <Check size={13} className="mr-1 inline text-primary" aria-hidden="true" />
+                        {aiSummary}
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
             </section>
 
             {saved.length > 0 && (
@@ -484,8 +559,9 @@ export function Builder() {
                 ))}
               </div>
               <p className="text-[11px] leading-4 text-muted-foreground">
-                Trocar o tipo preenche serviços, textos e cores sugeridos. Os dados de contato são
-                mantidos.
+                Trocar o tipo preenche serviços, textos e cores sugeridos. Os dados de contato
+                são mantidos. Se o nome mencionar o tipo anterior, ele é limpo para você digitar
+                o nome certo.
               </p>
             </Panel>
 
@@ -755,6 +831,10 @@ export function Builder() {
             </Panel>
 
             <Panel title="Depoimentos" defaultOpen={false}>
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                Só adicione depoimentos reais do cliente. Sem depoimentos, a seção não aparece
+                no site — nunca exibimos avaliação ou depoimento inventado.
+              </p>
               {config.testimonials.map((item, index) => (
                 <div key={index} className="grid gap-2 border border-border bg-background p-3">
                   <ListRow

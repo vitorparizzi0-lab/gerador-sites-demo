@@ -10,6 +10,15 @@ import {
 } from "@/lib/store";
 
 /** Cria um link curto para a demo ou atualiza o link que o painel já tinha gerado. */
+export async function GET() {
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 });
+  }
+  // O painel usa este status para avisar, antes de copiar, que o link curto
+  // está desativado e o link longo será copiado. Não expõe segredo nenhum.
+  return NextResponse.json({ configured: storeConfigured() });
+}
+
 export async function POST(request: Request) {
   if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 });

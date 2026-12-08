@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -119,8 +119,23 @@ export function DemoSite({ config }: { config: DemoConfig }) {
   const [taken, setTaken] = useState<string[]>([]);
   const [showErrors, setShowErrors] = useState(false);
 
-  const schedule = useMemo(() => buildDemoSchedule(config), [config]);
+  // Horários gerados conforme a duração do serviço escolhido: um horário só
+  // aparece se o serviço couber inteiro antes do fechamento.
+  const schedule = useMemo(
+    () => buildDemoSchedule(config, new Date(), 10, booking.service?.duration),
+    [config, booking.service?.duration],
+  );
   const selectedDay = schedule.find((day) => day.date === booking.date);
+
+  // Se o serviço (ou o dia) mudar e o horário escolhido deixar de existir,
+  // limpa a escolha em vez de deixar um horário inválido selecionado.
+  useEffect(() => {
+    if (!booking.date || !booking.time) return;
+    const day = schedule.find((d) => d.date === booking.date);
+    if (!day || !day.times.some((t) => t.time === booking.time && t.available)) {
+      setBooking((current) => ({ ...current, time: "" }));
+    }
+  }, [schedule, booking.date, booking.time]);
 
   const style = {
     "--d-primary": config.primaryColor,
@@ -219,7 +234,9 @@ export function DemoSite({ config }: { config: DemoConfig }) {
               </strong>
               <span className="block truncate text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">
                 {preset.label}
-                {config.city ? ` · ${config.city}` : ""}
+                <span className="hidden sm:inline">
+                  {config.city ? ` · ${config.city}` : ""}
+                </span>
               </span>
             </span>
           </button>
@@ -329,12 +346,6 @@ export function DemoSite({ config }: { config: DemoConfig }) {
                 Intervalo das {config.lunchStart} às {config.lunchEnd}
               </p>
             )}
-            <div className="mt-5 flex items-center gap-1 text-[var(--d-accent)]" aria-hidden="true">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <Star key={i} size={16} fill="currentColor" />
-              ))}
-            </div>
-            <p className="mt-1 text-sm text-white/70">Clientes satisfeitos recomendam</p>
           </div>
         </div>
       </section>
@@ -424,12 +435,18 @@ export function DemoSite({ config }: { config: DemoConfig }) {
             )}
           </div>
           <div className="grid grid-cols-2 gap-4">
-            {[
-              [String(services.length || "—"), "Serviços"],
-              ["5,0", "Avaliação"],
-              [config.openDays.length ? `${config.openDays.length}x` : "—", "Dias por semana"],
-              ["Online", "Agendamento"],
-            ].map(([value, label]) => (
+            {(
+              [
+                [String(services.length || "—"), "Serviços"],
+                // Sem avaliação inventada: só mostramos depoimentos quando
+                // existem depoimentos reais cadastrados no painel.
+                ...(testimonials.length > 0
+                  ? [[String(testimonials.length), "Depoimentos"]]
+                  : []),
+                [config.openDays.length ? `${config.openDays.length}x` : "—", "Dias por semana"],
+                ["Online", "Agendamento"],
+              ] as Array<[string, string]>
+            ).map(([value, label]) => (
               <div
                 key={label}
                 className="rounded-xl border border-[var(--d-border)] bg-[var(--d-bg)] p-6"
@@ -550,7 +567,11 @@ export function DemoSite({ config }: { config: DemoConfig }) {
                         )}
                       </p>
                       {selectedDay ? (
-                        <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+                        <>
+                          <p className="mt-3 text-xs text-[var(--d-muted)]">
+                            Horários riscados já estão ocupados (demonstração).
+                          </p>
+                          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
                           {selectedDay.times.map(({ time, available }) => {
                             const free =
                               available && !taken.includes(`${selectedDay.date} ${time}`);
@@ -569,6 +590,7 @@ export function DemoSite({ config }: { config: DemoConfig }) {
                             );
                           })}
                         </div>
+                        </>
                       ) : (
                         <p className="mt-3 text-sm text-[var(--d-muted)]">
                           Escolha um dia para ver os horários livres.
