@@ -15,7 +15,7 @@ export function Button({ variant = "primary", size = "default", className = "", 
     <button
       type="button"
       {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-sm text-xs font-bold uppercase tracking-wider transition disabled:pointer-events-none disabled:opacity-50 ${size === "sm" ? "h-9 px-3" : "h-11 px-5"} ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-md text-xs font-bold uppercase tracking-wider transition disabled:pointer-events-none disabled:opacity-50 ${size === "sm" ? "h-9 px-3" : "h-11 px-5"} ${variants[variant]} ${className}`}
     />
   );
 }

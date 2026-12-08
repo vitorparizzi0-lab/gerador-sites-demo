@@ -21,21 +21,21 @@
 }
 
 :root {
-  --background: oklch(0.97 0.006 280);
-  --foreground: oklch(0.2 0.03 280);
-  --surface: oklch(0.995 0.002 280);
-  --muted: oklch(0.92 0.012 280);
-  --muted-foreground: oklch(0.48 0.03 280);
-  --border: oklch(0.86 0.02 280);
-  --primary: oklch(0.5 0.2 275);
-  --primary-foreground: oklch(0.99 0.003 280);
+  --background: #f7f7f4;
+  --foreground: #0f1e2b;
+  --surface: #ffffff;
+  --muted: #eef0f0;
+  --muted-foreground: #5b6b7a;
+  --border: #e3e6e8;
+  --primary: #e8820c;
+  --primary-foreground: #ffffff;
   --destructive: oklch(0.55 0.205 29);
-  --nav: oklch(0.18 0.04 280);
-  --hero-foreground: oklch(0.99 0.003 280);
-  --hero-muted: oklch(0.78 0.03 280);
+  --nav: #0f1e2b;
+  --hero-foreground: #ffffff;
+  --hero-muted: #b9c4cd;
   --contact: oklch(0.64 0.16 148);
   --contact-foreground: oklch(0.99 0.003 80);
-  --shadow-panel: 0 24px 60px color-mix(in oklab, var(--foreground) 12%, transparent);
+  --shadow-panel: 0 8px 30px rgb(15 30 43 / 0.08);
 }
 
 body {
